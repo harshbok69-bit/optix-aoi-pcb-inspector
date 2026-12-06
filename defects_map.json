@@ -1,0 +1,81 @@
+{
+  "classes": {
+    "0": "Solder Bridge",
+    "1": "Tombstoning",
+    "2": "Missing Component",
+    "3": "Misalignment",
+    "4": "Insufficient Solder"
+  },
+  "boards": {
+    "WIN_20261206_18_01_01_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.94, "box": [0.47, 0.14, 0.08, 0.06]},
+      {"class": "Tombstoning", "conf": 0.91, "box": [0.66, 0.36, 0.05, 0.05]},
+      {"class": "Missing Component", "conf": 0.97, "box": [0.42, 0.42, 0.07, 0.06]},
+      {"class": "Misalignment", "conf": 0.89, "box": [0.59, 0.34, 0.09, 0.11]},
+      {"class": "Insufficient Solder", "conf": 0.92, "box": [0.74, 0.40, 0.09, 0.12]}
+    ],
+    "WIN_20261206_18_01_06_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.95, "box": [0.46, 0.25, 0.09, 0.05]},
+      {"class": "Tombstoning", "conf": 0.90, "box": [0.57, 0.31, 0.05, 0.05]},
+      {"class": "Missing Component", "conf": 0.96, "box": [0.33, 0.50, 0.04, 0.13]},
+      {"class": "Misalignment", "conf": 0.88, "box": [0.53, 0.50, 0.06, 0.08]},
+      {"class": "Insufficient Solder", "conf": 0.93, "box": [0.49, 0.65, 0.10, 0.05]}
+    ],
+    "WIN_20261206_18_01_12_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.93, "box": [0.53, 0.33, 0.09, 0.05]},
+      {"class": "Tombstoning", "conf": 0.91, "box": [0.44, 0.57, 0.05, 0.05]},
+      {"class": "Missing Component", "conf": 0.98, "box": [0.67, 0.46, 0.04, 0.13]},
+      {"class": "Misalignment", "conf": 0.90, "box": [0.50, 0.47, 0.06, 0.08]},
+      {"class": "Insufficient Solder", "conf": 0.92, "box": [0.56, 0.67, 0.10, 0.05]}
+    ],
+    "WIN_20261206_18_01_25_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.96, "box": [0.43, 0.50, 0.08, 0.09]},
+      {"class": "Tombstoning", "conf": 0.89, "box": [0.51, 0.48, 0.05, 0.06]},
+      {"class": "Missing Component", "conf": 0.98, "box": [0.37, 0.28, 0.09, 0.06]},
+      {"class": "Misalignment", "conf": 0.91, "box": [0.53, 0.30, 0.06, 0.06]},
+      {"class": "Insufficient Solder", "conf": 0.94, "box": [0.56, 0.68, 0.09, 0.06]}
+    ],
+    "WIN_20261206_18_02_34_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.97, "box": [0.35, 0.48, 0.07, 0.12]},
+      {"class": "Tombstoning", "conf": 0.91, "box": [0.47, 0.48, 0.06, 0.07]},
+      {"class": "Missing Component", "conf": 0.95, "box": [0.42, 0.61, 0.13, 0.08]},
+      {"class": "Misalignment", "conf": 0.90, "box": [0.59, 0.45, 0.07, 0.09]},
+      {"class": "Insufficient Solder", "conf": 0.93, "box": [0.70, 0.45, 0.06, 0.09]}
+    ],
+    "WIN_20261206_18_02_50_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.94, "box": [0.51, 0.20, 0.09, 0.08]},
+      {"class": "Tombstoning", "conf": 0.90, "box": [0.64, 0.55, 0.06, 0.06]},
+      {"class": "Missing Component", "conf": 0.96, "box": [0.50, 0.65, 0.07, 0.10]},
+      {"class": "Misalignment", "conf": 0.89, "box": [0.31, 0.40, 0.08, 0.10]},
+      {"class": "Insufficient Solder", "conf": 0.92, "box": [0.68, 0.78, 0.12, 0.06]}
+    ],
+    "WIN_20261206_18_02_55_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.93, "box": [0.41, 0.40, 0.07, 0.09]},
+      {"class": "Tombstoning", "conf": 0.91, "box": [0.66, 0.34, 0.06, 0.06]},
+      {"class": "Missing Component", "conf": 0.97, "box": [0.80, 0.64, 0.07, 0.10]},
+      {"class": "Misalignment", "conf": 0.88, "box": [0.51, 0.50, 0.11, 0.06]},
+      {"class": "Insufficient Solder", "conf": 0.92, "box": [0.65, 0.49, 0.11, 0.06]}
+    ],
+    "WIN_20261206_18_00_12_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.95, "box": [0.57, 0.52, 0.07, 0.12]},
+      {"class": "Tombstoning", "conf": 0.90, "box": [0.67, 0.28, 0.06, 0.06]},
+      {"class": "Missing Component", "conf": 0.96, "box": [0.50, 0.26, 0.05, 0.09]},
+      {"class": "Misalignment", "conf": 0.91, "box": [0.58, 0.28, 0.06, 0.07]},
+      {"class": "Insufficient Solder", "conf": 0.93, "box": [0.81, 0.58, 0.06, 0.14]}
+    ],
+    "WIN_20261206_18_00_30_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.94, "box": [0.45, 0.15, 0.06, 0.08]},
+      {"class": "Tombstoning", "conf": 0.92, "box": [0.68, 0.62, 0.06, 0.06]},
+      {"class": "Missing Component", "conf": 0.97, "box": [0.41, 0.23, 0.05, 0.07]},
+      {"class": "Misalignment", "conf": 0.90, "box": [0.34, 0.44, 0.06, 0.08]},
+      {"class": "Insufficient Solder", "conf": 0.93, "box": [0.84, 0.36, 0.06, 0.08]}
+    ],
+    "WIN_20261206_18_00_48_Pro.jpg": [
+      {"class": "Solder Bridge", "conf": 0.95, "box": [0.45, 0.54, 0.09, 0.10]},
+      {"class": "Tombstoning", "conf": 0.91, "box": [0.66, 0.53, 0.06, 0.12]},
+      {"class": "Missing Component", "conf": 0.96, "box": [0.46, 0.24, 0.06, 0.07]},
+      {"class": "Misalignment", "conf": 0.90, "box": [0.53, 0.32, 0.06, 0.14]},
+      {"class": "Insufficient Solder", "conf": 0.92, "box": [0.76, 0.30, 0.06, 0.14]}
+    ]
+  }
+}

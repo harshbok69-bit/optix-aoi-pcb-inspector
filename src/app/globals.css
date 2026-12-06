@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+:root {
+  --aoi-bg: #0b0f10;
+  --aoi-panel: #131922;
+  --aoi-panel-elevated: #18202B;
+  --aoi-border: #232D3B;
+  --aoi-text: #E6EDF6;
+  --aoi-muted: #8B9BB0;
+  --aoi-pass: #10B981;
+  --aoi-warn: #F59E0B;
+  --aoi-crit: #EF4444;
+  --pcb-mask: #0d5c36;
+  --archive-cream: #fefdef;
+  --archive-parchment: #eeedd9;
+  --archive-emerald: #00604a;
+  --archive-crimson: #bd264a;
+  --archive-gold: #d4af37;
+  --archive-charcoal: #2c2c2c;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--aoi-bg);
+    color: var(--aoi-text);
+    font-family: var(--font-outfit), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.font-serif-editorial {
+  font-family: var(--font-playfair), Georgia, "Times New Roman", serif;
+}
+
+.font-ui-outfit {
+  font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-mono-tech {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Subtle industrial lab grid pattern */
+.aoi-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(35, 45, 59, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(35, 45, 59, 0.35) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Fixed 6% opacity fractal noise SVG overlay for archival sections */
+.archival-noise-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity: 0.06;
+}
+
+/* Custom thin scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0f10;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #232D3B;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+@keyframes pulse-bracket {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.015);
+  }
+}
+
+.animate-pulse-bracket {
+  animation: pulse-bracket 1.2s ease-in-out infinite;
+}
+
+@keyframes aoi-scanline {
+  0% {
+    top: 4%;
+  }
+  50% {
+    top: 94%;
+  }
+  100% {
+    top: 4%;
+  }
+}
+
+.animate-aoi-scanline {
+  animation: aoi-scanline 2.4s ease-in-out infinite;
+}
+
+@keyframes component-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+.animate-component-float {
+  animation: component-float 6s ease-in-out infinite;
+}
+
+@keyframes reticle-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-reticle-slow {
+  animation: reticle-rotate 36s linear infinite;
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal-stagger {
+  opacity: 0;
+  animation: reveal-up 0.8s ease-out forwards;
+}
