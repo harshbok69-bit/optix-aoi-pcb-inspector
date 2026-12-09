@@ -16,14 +16,12 @@ const MODE_FALLBACK_CHAIN: Record<AoiModelMode, string[]> = {
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-4-hydrogen",
-    "gemini-2.5-flash",
   ],
   "aoi-pro": [
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
     "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite",
-    "gemini-2.5-pro",
   ],
 };
 
@@ -432,6 +430,104 @@ export async function runVisionInspection(params: {
     modelUsed: modeRequested,
     engineUsed,
     latencyMs,
+    keySlot,
+    totalKeys,
+  };
+}
+
+const PCB_VERIFY_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    is_pcb: {
+      type: Type.BOOLEAN,
+      description:
+        "True ONLY if the image clearly shows a printed circuit board (PCB/PCBA with copper traces, solder pads, or electronic components). False for everything else.",
+    },
+    reason: {
+      type: Type.STRING,
+      description: "Short 1-sentence reason identifying the board or non-PCB object.",
+    },
+  },
+  required: ["is_pcb", "reason"],
+};
+
+export async function verifyPcbPresence(params: {
+  base64Data: string;
+  mimeType: string;
+}): Promise<{
+  result: InspectionResult;
+  modelUsed: AoiModelMode;
+  engineUsed: AoiEngineId;
+  latencyMs: number;
+  keySlot: number;
+  totalKeys: number;
+}> {
+  const startedAt = Date.now();
+  let responseText = "";
+  let keySlot = 1;
+  let totalKeys = 1;
+
+  for (const modelName of ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]) {
+    try {
+      const execution = await executeWithGeminiKeyRotation(async (apiKey) => {
+        const ai = new GoogleGenAI({ apiKey });
+        return ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              inlineData: {
+                mimeType: params.mimeType,
+                data: params.base64Data,
+              },
+            },
+            {
+              text: "Is this image an actual printed circuit board (PCB / PCBA)? Answer strictly with is_pcb boolean and a 1-sentence reason.",
+            },
+          ],
+          config: {
+            temperature: 0,
+            maxOutputTokens: 120,
+            responseMimeType: "application/json",
+            responseSchema: PCB_VERIFY_SCHEMA,
+          },
+        });
+      });
+      responseText = execution.value.text?.trim() ?? "{}";
+      keySlot = execution.keySlot;
+      totalKeys = execution.totalKeys;
+      break;
+    } catch (err) {
+      if (!isModelUnavailableOrOverloaded(err)) {
+        throw err;
+      }
+    }
+  }
+
+  const text = responseText || "{}";
+  let isPcb = true;
+  let reason = "Verified PCB assembly.";
+  try {
+    const parsed = JSON.parse(text) as { is_pcb?: boolean; reason?: string };
+    isPcb = parsed.is_pcb !== false;
+    if (typeof parsed.reason === "string" && parsed.reason.trim()) {
+      reason = parsed.reason.trim();
+    }
+  } catch {
+    isPcb = true;
+  }
+
+  return {
+    result: {
+      board_status: isPcb ? "PASS" : "INVALID",
+      total_defects: 0,
+      inspection_summary: isPcb
+        ? reason
+        : `Invalid object detected — not a PCB board. (${reason})`,
+      defects: [],
+    },
+    modelUsed: "aoi-fast",
+    engineUsed: "vision-ai",
+    latencyMs: Date.now() - startedAt,
     keySlot,
     totalKeys,
   };

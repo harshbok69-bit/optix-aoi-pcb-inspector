@@ -200,7 +200,7 @@ export function ArchiveLookupFooter() {
             {/* Column 1: Brand & Mission */}
             <div className="space-y-4">
               <div className="font-serif-editorial text-3xl font-bold tracking-tight text-[#2c2c2c]">
-                OPTIX-AOI
+                CircuitSight AI
               </div>
               <p className="font-ui-outfit text-sm leading-relaxed text-[#2c2c2c]/75">
                 Precision Automated Optical Inspection platform uniting
@@ -300,7 +300,7 @@ export function ArchiveLookupFooter() {
           {/* Bottom Bar */}
           <div className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-[#00604a]/15 pt-6">
             <p className="font-ui-outfit text-[10px] font-medium uppercase tracking-[0.14em] text-[#2c2c2c]/65">
-              OPTIX-AOI · SMT VISION LAB · BUILD REV 2.4 · IPC-A-610 ARCHIVAL
+              CircuitSight AI · SMT VISION LAB · BUILD REV 2.4 · IPC-A-610 ARCHIVAL
               SYSTEM
             </p>
             {/* Monochrome PCB Emblem */}

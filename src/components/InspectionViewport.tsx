@@ -457,7 +457,7 @@ export function InspectionViewport({
               <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#0B0F14]">
                 <div
                   style={{
-                    width: `${Math.min(97, Math.round((scanElapsedMs / 8000) * 95) + 4)}%`,
+                    width: `${Math.min(98, Math.round((scanElapsedMs / 10000) * 95) + 4)}%`,
                   }}
                   className="h-full rounded-full bg-emerald-400 transition-all duration-150"
                 />

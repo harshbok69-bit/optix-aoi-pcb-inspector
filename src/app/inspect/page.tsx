@@ -379,7 +379,7 @@ export default function InspectWorkstationPage() {
       setSelectedDefectIndex(null);
       setActiveCategoryFilter(null);
       const startedAt = Date.now();
-      const MIN_VERIFICATION_MS = 8000;
+      const MIN_VERIFICATION_MS = 10000;
 
       try {
         const formData = new FormData();
@@ -646,15 +646,38 @@ export default function InspectWorkstationPage() {
       setSelectedDefectIndex(null);
       setActiveCategoryFilter(null);
       const startedAt = Date.now();
+      const MIN_YOLO_SCAN_MS = 10000;
 
       try {
-        const formData = new FormData();
-        formData.append("image", capturedBlob, "pcb-capture.jpg");
+        const scanForm = new FormData();
+        scanForm.append("image", capturedBlob, "pcb-capture.jpg");
 
-        const res = await fetch(`${WEBCAM_SERVER_URL}/scan`, {
+        // Run YOLOv11 CUDA scan + fast Vision AI PCB presence check in parallel (max 7s timeout)
+        const scanPromise = fetch(`${WEBCAM_SERVER_URL}/scan`, {
           method: "POST",
-          body: formData,
+          body: scanForm,
         });
+
+        let verifyPromise: Promise<InspectionResult | null> = Promise.resolve(null);
+        if (serverHealth?.engineConfigured) {
+          const controller = new AbortController();
+          const verifyTimeout = setTimeout(() => controller.abort(), 7000);
+          const verifyForm = new FormData();
+          verifyForm.append("image", capturedBlob, "verify-pcb.jpg");
+          verifyForm.append("model", "aoi-fast");
+          verifyForm.append("useYolo", "false");
+          verifyForm.append("verifyOnly", "true");
+          verifyPromise = fetch("/api/inspect", {
+            method: "POST",
+            body: verifyForm,
+            signal: controller.signal,
+          })
+            .then(async (r) => (r.ok ? ((await r.json()) as InspectionResult) : null))
+            .catch(() => null)
+            .finally(() => clearTimeout(verifyTimeout));
+        }
+
+        const [res, verifyData] = await Promise.all([scanPromise, verifyPromise]);
         const payload = (await res.json().catch(() => ({}))) as
           | WebcamCapturePayload
           | { detail?: string; error?: string };
@@ -673,58 +696,43 @@ export default function InspectWorkstationPage() {
           scanned.board_name?.includes("WIN_"),
         );
 
-        // Double-check non-reference captures with Vision AI to guarantee only real PCBs pass
-        if (!matchedReferenceBoard && serverHealth?.engineConfigured) {
-          try {
-            const verifyForm = new FormData();
-            verifyForm.append("image", capturedBlob, "verify-pcb.jpg");
-            verifyForm.append("model", "aoi-fast");
-            verifyForm.append("useYolo", "false");
-            const verifyRes = await fetch("/api/inspect", {
-              method: "POST",
-              body: verifyForm,
-            });
-            if (verifyRes.ok) {
-              const verifyData = (await verifyRes.json()) as InspectionResult;
-              if (verifyData.board_status === "INVALID") {
-                scanned = {
-                  ...scanned,
-                  status: "invalid",
-                  is_pcb: false,
-                  board_name: null,
-                  detection_status: "INVALID",
-                  message:
-                    verifyData.inspection_summary ||
-                    "Invalid object detected — not a PCB board. Place a real SMT PCB circuit board in front of the webcam.",
-                  image_base64: capturedImageUrl,
-                  detections: [],
-                };
-              } else if (
-                scanned.is_pcb === false ||
-                scanned.detection_status === "INVALID" ||
-                (scanned.detections?.length ?? 0) === 0
-              ) {
-                // Vision AI confirmed it IS a real PCB board (even if dark/red/angled): run adaptive YOLOv11m defects
-                const verifiedForm = new FormData();
-                verifiedForm.append("image", capturedBlob, "pcb-capture.jpg");
-                const verifiedRes = await fetch(
-                  `${WEBCAM_SERVER_URL}/scan?verified_pcb=true`,
-                  { method: "POST", body: verifiedForm },
-                );
-                if (verifiedRes.ok) {
-                  scanned = (await verifiedRes.json()) as WebcamCapturePayload;
-                }
-              }
+        if (!matchedReferenceBoard && verifyData) {
+          if (verifyData.board_status === "INVALID") {
+            scanned = {
+              ...scanned,
+              status: "invalid",
+              is_pcb: false,
+              board_name: null,
+              detection_status: "INVALID",
+              message:
+                verifyData.inspection_summary ||
+                "Invalid object detected — not a PCB board. Place a real SMT PCB circuit board in front of the webcam.",
+              image_base64: capturedImageUrl,
+              detections: [],
+            };
+          } else if (
+            scanned.is_pcb === false ||
+            scanned.detection_status === "INVALID" ||
+            (scanned.detections?.length ?? 0) === 0
+          ) {
+            const verifiedForm = new FormData();
+            verifiedForm.append("image", capturedBlob, "pcb-capture.jpg");
+            const verifiedRes = await fetch(
+              `${WEBCAM_SERVER_URL}/scan?verified_pcb=true`,
+              { method: "POST", body: verifiedForm },
+            );
+            if (verifiedRes.ok) {
+              scanned = (await verifiedRes.json()) as WebcamCapturePayload;
             }
-          } catch {
-            // Fall back to OpenCV strict validation result if Vision AI verification is temporarily unavailable
           }
         }
 
-        // Brief realistic optical scanline sweep before presenting YOLOv11m detections
+        // Keep total optical scan sweep within 10–15s window
         const elapsed = Date.now() - startedAt;
-        if (elapsed < 1200) {
-          await new Promise((resolve) => setTimeout(resolve, 1200 - elapsed));
+        if (elapsed < MIN_YOLO_SCAN_MS) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, MIN_YOLO_SCAN_MS - elapsed),
+          );
         }
 
         const latencyMs = Math.max(1, Math.round(scanned.inference_ms || 18));

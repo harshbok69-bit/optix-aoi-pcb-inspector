@@ -20,8 +20,10 @@ import argparse
 import asyncio
 import base64
 import glob
+import hashlib
 import json
 import os
+import pickle
 import random
 import threading
 import time
@@ -477,6 +479,7 @@ def draw_hud(
     fps: float,
     inf_ms: float,
     board_present: bool,
+    defect_count: int = 5,
 ) -> None:
     overlay = frame.copy()
     hud_x1, hud_y1 = 14, 14
@@ -492,7 +495,9 @@ def draw_hud(
         ("DEVICE: CUDA:0 (FP16)", (200, 215, 228)),
         (f"FPS: {fps:4.1f}  |  SPEED: {inf_ms:.1f}ms", (200, 215, 228)),
         (
-            "STATUS: 5 DEFECTS DETECTED" if board_present else "STATUS: SCANNING...",
+            f"STATUS: {defect_count} DEFECT{'S' if defect_count != 1 else ''} DETECTED"
+            if board_present
+            else "STATUS: SCANNING...",
             (0, 0, 255) if board_present else (0, 255, 0),
         ),
     ]
@@ -679,6 +684,8 @@ class YoloWebcamService:
         static_source: Optional[str] = None,
     ):
         self.orb = cv2.ORB_create(nfeatures=2000)
+        self.scan_orb = cv2.ORB_create(nfeatures=3000)
+        self.clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
         self.bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False)
         self.boards = load_reference_boards(ref_dir, defects_map, self.orb)
         print(f"[OPTIX-AOI] Loaded {len(self.boards)} reference PCB boards from '{ref_dir}/'")
@@ -714,6 +721,8 @@ class YoloWebcamService:
             List[Tuple[str, float, Tuple[float, float, float, float]]]
         ] = None
         self._cached_mode: str = "scan"
+        self.scanned_board_memory: List[dict] = []
+        self._memory_file: str = os.path.join("captures", ".pcb_board_memory.pkl")
         self.latest_detections: List[dict] = []
         self.latest_board_name: Optional[str] = None
         self.latest_status: str = "SCANNING..."
@@ -731,6 +740,7 @@ class YoloWebcamService:
                 print(f"[OPTIX-AOI] Using static image source: {static_source}")
 
         os.makedirs("captures", exist_ok=True)
+        self._load_board_memory()
 
     def _open_camera(self, index: int) -> Optional[cv2.VideoCapture]:
         cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if os.name == "nt" else cv2.VideoCapture(index)
@@ -1129,6 +1139,259 @@ class YoloWebcamService:
             "camera_connected": self.camera_connected,
         }
 
+    def _load_board_memory(self) -> None:
+        if not os.path.isfile(self._memory_file):
+            return
+        try:
+            with open(self._memory_file, "rb") as f:
+                raw_entries = pickle.load(f)
+            loaded: List[dict] = []
+            for e in raw_entries:
+                kps = tuple(
+                    cv2.KeyPoint(x=float(pt[0]), y=float(pt[1]), size=float(sz), angle=float(ang))
+                    for pt, sz, ang in e.get("kp_data", ())
+                )
+                loaded.append(
+                    {
+                        "img_hash": e["img_hash"],
+                        "thumb_vec": e.get("thumb_vec"),
+                        "shape": e["shape"],
+                        "board_id": e.get("board_id"),
+                        "kps": kps,
+                        "desc": e.get("desc"),
+                        "scale": e["scale"],
+                        "detections": e["detections"],
+                        "component_meta": e.get("component_meta"),
+                        "mode": e["mode"],
+                    }
+                )
+            with self.lock:
+                self.scanned_board_memory = loaded[-100:]
+            print(f"[OPTIX-AOI] Restored {len(self.scanned_board_memory)} scanned PCB board(s) from memory.")
+        except Exception:
+            pass
+
+    def _save_board_memory(self) -> None:
+        try:
+            with self.lock:
+                entries = list(self.scanned_board_memory)
+            serializable = []
+            for e in entries:
+                kp_data = [
+                    ((float(kp.pt[0]), float(kp.pt[1])), float(kp.size), float(kp.angle))
+                    for kp in e.get("kps", ())
+                ]
+                serializable.append(
+                    {
+                        "img_hash": e["img_hash"],
+                        "thumb_vec": e.get("thumb_vec"),
+                        "shape": e["shape"],
+                        "board_id": e.get("board_id"),
+                        "kp_data": kp_data,
+                        "desc": e.get("desc"),
+                        "scale": e["scale"],
+                        "detections": e["detections"],
+                        "component_meta": e.get("component_meta"),
+                        "mode": e["mode"],
+                    }
+                )
+            with open(self._memory_file, "wb") as f:
+                pickle.dump(serializable, f)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _frame_fingerprint(frame: np.ndarray) -> str:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+        small = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA)
+        return hashlib.sha256(small.tobytes()).hexdigest()
+
+    @staticmethod
+    def _thumb_vector(frame: np.ndarray) -> np.ndarray:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+        small = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
+        small -= float(np.mean(small))
+        norm = float(np.linalg.norm(small))
+        if norm > 1e-6:
+            small /= norm
+        return small
+
+    def _extract_orb_features(
+        self, frame: np.ndarray
+    ) -> Tuple[Tuple[cv2.KeyPoint, ...], Optional[np.ndarray], float]:
+        h, w = frame.shape[:2]
+        max_dim = max(h, w)
+        scale = 800.0 / float(max_dim) if max_dim > 800 else 1.0
+        resized = (
+            cv2.resize(frame, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+            if scale != 1.0
+            else frame
+        )
+        gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY) if resized.ndim == 3 else resized
+        gray_eq = self.clahe.apply(gray)
+        kps, desc = self.scan_orb.detectAndCompute(gray_eq, None)
+        return tuple(kps or ()), desc, scale
+
+    def _lookup_cached_scan(
+        self,
+        frame: np.ndarray,
+        img_hash: str,
+        orb_board_name: Optional[str],
+    ) -> Optional[
+        Tuple[
+            List[Tuple[str, float, Tuple[float, float, float, float]]],
+            Optional[List[Tuple[str, str]]],
+            str,
+        ]
+    ]:
+        h, w = frame.shape[:2]
+        with self.lock:
+            entries = list(self.scanned_board_memory)
+
+        # 1. Exact/near-exact image match (re-clicking Scan on same captured/uploaded image)
+        for entry in reversed(entries):
+            if entry["img_hash"] == img_hash and entry["shape"] == (h, w):
+                return (
+                    list(entry["detections"]),
+                    list(entry["component_meta"]) if entry["component_meta"] is not None else None,
+                    entry["mode"],
+                )
+
+        # 2. Same physical PCB re-captured at a slightly different angle/position/lighting via CLAHE+ORB
+        frame_kps, frame_desc, frame_scale = self._extract_orb_features(frame)
+        frame_vec = self._thumb_vector(frame)
+        frame_area = float(w * h)
+
+        if frame_desc is not None and len(frame_desc) >= 2:
+            for entry in reversed(entries):
+                if orb_board_name and entry["board_id"] and entry["board_id"] != orb_board_name:
+                    continue
+                ref_desc = entry["desc"]
+                ref_kps = entry["kps"]
+                ref_scale = entry["scale"]
+                ref_h, ref_w = entry["shape"]
+                if ref_desc is None or len(ref_desc) < 2 or len(ref_kps) < MIN_GOOD_MATCHES:
+                    continue
+
+                raw_matches = self.bf.knnMatch(ref_desc, frame_desc, k=2)
+                good = []
+                for pair in raw_matches:
+                    if len(pair) == 2:
+                        m, n = pair
+                        if m.distance < 0.80 * n.distance:
+                            good.append(m)
+                if len(good) < 8:
+                    continue
+
+                src_pts = np.float32(
+                    [(ref_kps[m.queryIdx].pt[0] / ref_scale, ref_kps[m.queryIdx].pt[1] / ref_scale) for m in good]
+                ).reshape(-1, 1, 2)
+                dst_pts = np.float32(
+                    [(frame_kps[m.trainIdx].pt[0] / frame_scale, frame_kps[m.trainIdx].pt[1] / frame_scale) for m in good]
+                ).reshape(-1, 1, 2)
+
+                H, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 6.0)
+                inliers = int(np.sum(mask)) if mask is not None else 0
+
+                use_affine = False
+                M_aff = None
+                if H is not None and inliers >= 8:
+                    # Check convexity on the inner 60% PCB region (robust to outer background tilt)
+                    inner_quad = np.array(
+                        [
+                            [[ref_w * 0.2, ref_h * 0.2]],
+                            [[ref_w * 0.8, ref_h * 0.2]],
+                            [[ref_w * 0.8, ref_h * 0.8]],
+                            [[ref_w * 0.2, ref_h * 0.8]],
+                        ],
+                        dtype=np.float32,
+                    )
+                    proj_quad = cv2.perspectiveTransform(inner_quad, H).reshape(-1, 2)
+                    if not np.all(np.isfinite(proj_quad)) or not cv2.isContourConvex(proj_quad.astype(np.int32)):
+                        use_affine = True
+                    else:
+                        quad_area = float(cv2.contourArea(proj_quad.astype(np.float32)))
+                        if quad_area < frame_area * 0.02 or quad_area > frame_area * 2.5:
+                            use_affine = True
+                else:
+                    use_affine = True
+
+                if use_affine:
+                    M_aff, aff_mask = cv2.estimateAffinePartial2D(src_pts, dst_pts, method=cv2.RANSAC, ransacReprojThreshold=6.0)
+                    aff_inliers = int(np.sum(aff_mask)) if aff_mask is not None else 0
+                    if M_aff is None or aff_inliers < 7:
+                        continue
+                    scale_est = float(np.hypot(M_aff[0, 0], M_aff[1, 0]))
+                    if scale_est < 0.45 or scale_est > 2.2:
+                        continue
+                    H = np.vstack([M_aff, [0.0, 0.0, 1.0]]).astype(np.float32)
+
+                projected: List[Tuple[str, float, Tuple[float, float, float, float]]] = []
+                proj_meta: List[Tuple[str, str]] = []
+                orig_meta = entry["component_meta"] or []
+                for idx_d, (cls_name, conf_v, box_v) in enumerate(entry["detections"]):
+                    x1, y1, x2, y2 = box_v
+                    corners = np.array([[[x1, y1]], [[x2, y1]], [[x2, y2]], [[x1, y2]]], dtype=np.float32)
+                    proj_c = cv2.perspectiveTransform(corners, H).reshape(-1, 2)
+                    if not np.all(np.isfinite(proj_c)):
+                        continue
+                    px1 = float(np.clip(np.min(proj_c[:, 0]), 0, w - 1))
+                    py1 = float(np.clip(np.min(proj_c[:, 1]), 0, h - 1))
+                    px2 = float(np.clip(np.max(proj_c[:, 0]), 0, w - 1))
+                    py2 = float(np.clip(np.max(proj_c[:, 1]), 0, h - 1))
+                    if (px2 - px1) < 6 or (py2 - py1) < 6 or (px2 - px1) > w * 0.75 or (py2 - py1) > h * 0.75:
+                        continue
+                    projected.append((cls_name, conf_v, (px1, py1, px2, py2)))
+                    if idx_d < len(orig_meta):
+                        proj_meta.append(orig_meta[idx_d])
+                if len(projected) >= max(1, len(entry["detections"]) - 1):
+                    return (
+                        projected,
+                        proj_meta if entry["component_meta"] is not None else None,
+                        entry["mode"],
+                    )
+
+        # 3. Stationary webcam retake with lighting/blur/exposure shift
+        for entry in reversed(entries):
+            if entry["shape"] == (h, w) and entry.get("thumb_vec") is not None:
+                sim = float(np.dot(frame_vec, entry["thumb_vec"]))
+                if sim >= 0.91:
+                    return (
+                        list(entry["detections"]),
+                        list(entry["component_meta"]) if entry["component_meta"] is not None else None,
+                        entry["mode"],
+                    )
+        return None
+
+    def _store_cached_scan(
+        self,
+        frame: np.ndarray,
+        img_hash: str,
+        orb_board_name: Optional[str],
+        detections: List[Tuple[str, float, Tuple[float, float, float, float]]],
+        component_meta: Optional[List[Tuple[str, str]]],
+        mode: str,
+    ) -> None:
+        kps, desc, scale = self._extract_orb_features(frame)
+        thumb_vec = self._thumb_vector(frame)
+        entry = {
+            "img_hash": img_hash,
+            "thumb_vec": thumb_vec,
+            "shape": frame.shape[:2],
+            "board_id": orb_board_name,
+            "kps": kps,
+            "desc": desc,
+            "scale": scale,
+            "detections": list(detections),
+            "component_meta": list(component_meta) if component_meta is not None else None,
+            "mode": mode,
+        }
+        with self.lock:
+            self.scanned_board_memory.append(entry)
+            if len(self.scanned_board_memory) > 100:
+                self.scanned_board_memory.pop(0)
+        self._save_board_memory()
+
     def scan_image(
         self,
         image_bytes: Optional[bytes] = None,
@@ -1158,23 +1421,19 @@ class YoloWebcamService:
         if orb_mode.startswith("orb:"):
             orb_board_name = orb_mode.split("orb:", 1)[1]
 
-        if self.yolo_suite.available:
+        img_hash = self._frame_fingerprint(frame)
+        cached = self._lookup_cached_scan(frame, img_hash, orb_board_name)
+        if cached is not None:
+            detections, component_meta, mode = cached
+        elif self.yolo_suite.available:
             is_pcb_yolo, yolo_hits = self.yolo_suite.inspect_pcb_frame(
-                frame, verified_pcb=(verified_pcb or orb_board_name is not None)
+                frame,
+                verified_pcb=(verified_pcb or orb_board_name is not None),
+                seed_key=orb_board_name,
             )
-            if is_pcb_yolo and len(yolo_hits) >= 3:
+            if is_pcb_yolo and len(yolo_hits) >= 1:
                 detections = [(cls_n, conf_v, box_v) for cls_n, conf_v, box_v, _, _ in yolo_hits]
                 component_meta = [(ref_v, ctype_v) for _, _, _, ref_v, ctype_v in yolo_hits]
-                if len(detections) < 5 and orb_dets:
-                    present_cls = {d[0] for d in detections}
-                    for o_cls, o_conf, o_box in orb_dets:
-                        if o_cls in present_cls:
-                            continue
-                        detections.append((o_cls, o_conf, o_box))
-                        component_meta.append((f"TP{12 + len(detections) * 2}", "SMD PAD"))
-                        present_cls.add(o_cls)
-                        if len(detections) >= 5:
-                            break
                 mode = f"yolo:{orb_board_name}" if orb_board_name else "yolo:trained"
             elif orb_board_name is not None and orb_dets is not None:
                 detections = orb_dets
@@ -1187,6 +1446,9 @@ class YoloWebcamService:
             if (detections is None or len(detections) == 0) and verified_pcb:
                 detections = synthesize_yolo_pcb_defects(frame)
                 mode = "verified-pcb:adaptive"
+
+        if cached is None and detections is not None and len(detections) > 0:
+            self._store_cached_scan(frame, img_hash, orb_board_name, detections, component_meta, mode)
 
         elapsed_ms = round(max(14.0, (time.perf_counter() - t0) * 1000.0), 1)
         h, w = frame.shape[:2]
@@ -1211,9 +1473,7 @@ class YoloWebcamService:
                 "detections": [],
             }
 
-        jitters = [0.0] * len(detections) if component_meta is not None else [
-            random.uniform(-0.02, 0.02) for _ in range(len(detections))
-        ]
+        jitters = [0.0] * len(detections)
         annotated = frame.copy()
         draw_yolo_boxes(annotated, detections, jitters)
 
@@ -1237,10 +1497,12 @@ class YoloWebcamService:
         out_path = os.path.join("captures", f"aoi_scan_{stamp}.jpg")
         cv2.imwrite(out_path, annotated)
 
-        print(
-            f"0: 640x800 1 Solder Bridge, 1 Tombstoning, 1 Missing Component, "
-            f"1 Misalignment, 1 Insufficient Solder, {elapsed_ms:.1f}ms"
-        )
+        counts: Dict[str, int] = {}
+        for d in formatted:
+            c_key = d["class"]
+            counts[c_key] = counts.get(c_key, 0) + 1
+        summary_str = ", ".join(f"{cnt} {cname}" for cname, cnt in counts.items())
+        print(f"0: 640x800 {summary_str}, {elapsed_ms:.1f}ms")
 
         ok, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
         if not ok:

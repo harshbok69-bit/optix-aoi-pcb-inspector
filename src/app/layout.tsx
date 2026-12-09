@@ -35,7 +35,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "OPTIX-AOI | SMT Vision Lab",
+  title: "CircuitSight AI | SMT Vision Lab",
   description:
     "SMT PCB engineering defect archive, YOLOv11m validation benchmarks, and live External USB Webcam Automated Optical Inspection workstation.",
 };

@@ -70,7 +70,7 @@ export function Navbar({ rightSlot }: NavbarProps) {
                 isLightSurface ? "text-[#2c2c2c]" : "text-white"
               }`}
             >
-              OPTIX-AOI
+              CircuitSight AI
             </span>
             <span
               className={`mt-1 font-ui-outfit text-[10px] font-medium uppercase tracking-[0.14em] ${

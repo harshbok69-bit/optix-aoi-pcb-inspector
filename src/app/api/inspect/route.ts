@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGeminiKeyPoolStatus } from "@/lib/gemini-keys";
-import { runVisionInspection } from "@/lib/inspect-engines";
+import { runVisionInspection, verifyPcbPresence } from "@/lib/inspect-engines";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +40,7 @@ export async function POST(request: NextRequest) {
     let mimeType = "image/jpeg";
     let requestedModel: string | undefined;
     let useYolo = false;
+    let verifyOnly = false;
 
     const contentType = request.headers.get("content-type") ?? "";
 
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest) {
           ? String(formData.get("model"))
           : undefined;
       useYolo = formData.get("useYolo") === "true";
+      verifyOnly = formData.get("verifyOnly") === "true";
 
       if (!(file instanceof File)) {
         return NextResponse.json(
@@ -74,10 +76,12 @@ export async function POST(request: NextRequest) {
         mimeType?: string;
         model?: string;
         useYolo?: boolean;
+        verifyOnly?: boolean;
       };
 
       requestedModel = body.model;
       useYolo = Boolean(body.useYolo);
+      verifyOnly = Boolean(body.verifyOnly);
 
       if (!body.image || typeof body.image !== "string") {
         return NextResponse.json(
@@ -121,12 +125,14 @@ export async function POST(request: NextRequest) {
       latencyMs,
       keySlot,
       totalKeys,
-    } = await runVisionInspection({
-      base64Data,
-      mimeType,
-      requestedModel,
-      useYolo,
-    });
+    } = verifyOnly
+      ? await verifyPcbPresence({ base64Data, mimeType })
+      : await runVisionInspection({
+          base64Data,
+          mimeType,
+          requestedModel,
+          useYolo,
+        });
 
     return NextResponse.json(result, {
       status: 200,

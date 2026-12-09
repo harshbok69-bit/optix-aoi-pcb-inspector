@@ -43,7 +43,7 @@ export function exportQaReportJson(history: InspectionLogEntry[]) {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   triggerDownload(
-    `optix-aoi-qa-report-${stamp}.json`,
+    `circuitsight-ai-qa-report-${stamp}.json`,
     JSON.stringify(payload, null, 2),
     "application/json;charset=utf-8",
   );
@@ -101,7 +101,7 @@ export function exportQaReportCsv(history: InspectionLogEntry[]) {
   const csv = [headers.map(escapeCsvCell).join(","), ...rows].join("\r\n");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   triggerDownload(
-    `optix-aoi-qa-report-${stamp}.csv`,
+    `circuitsight-ai-qa-report-${stamp}.csv`,
     csv,
     "text/csv;charset=utf-8",
   );
